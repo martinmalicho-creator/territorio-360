@@ -1,0 +1,659 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Red de seguridad global (Deny-All por defecto)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitivas globales endurecidas
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDepartamento(depto) {
+      return depto in [
+        'Dr. Manuel Belgrano', 'Palpalá', 'El Carmen', 'San Antonio',
+        'San Pedro', 'Santa Bárbara', 'Ledesma', 'Valle Grande',
+        'Tumbaya', 'Tilcara', 'Humahuaca', 'Cochinoca',
+        'Yavi', 'Rinconada', 'Santa Catalina', 'Susques'
+      ];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function sameOptionalField(field) {
+      return (!(field in incoming()) && !(field in existing())) ||
+        ((field in incoming()) && (field in existing()) && incoming()[field] == existing()[field]);
+    }
+
+    // Super Administrador inicial (cero lecturas extra)
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'martinmalicho@gmail.com';
+    }
+
+    function hasAdminDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function adminDocData() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() ||
+        (hasAdminDoc() && adminDocData().activo == true && adminDocData().nivel == 'super_admin');
+    }
+
+    function isAdminGeneral() {
+      return isSuperAdmin() ||
+        (hasAdminDoc() && adminDocData().activo == true && adminDocData().nivel == 'admin_general');
+    }
+
+    function hasUserDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDocData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isApprovedUser() {
+      return isAdminGeneral() ||
+        (hasUserDoc() && ('estadoAcceso' in userDocData()) && userDocData().estadoAcceso == 'aprobado');
+    }
+
+    function isCoordDepto(depto) {
+      return isApprovedUser() &&
+        hasUserDoc() &&
+        userDocData().rol == 'coord_departamento' &&
+        userDocData().departamento == depto;
+    }
+
+    function isReferenteOfCircuito(circuitoId) {
+      return isApprovedUser() &&
+        hasUserDoc() &&
+        userDocData().rol == 'referente' &&
+        userDocData().circuitoId == circuitoId;
+    }
+
+    function circuitoMatchesDepartamento(circuitoId, departamento) {
+      return exists(/databases/$(database)/documents/circuitos/$(circuitoId)) &&
+        get(/databases/$(database)/documents/circuitos/$(circuitoId)).data.departamento == departamento;
+    }
+
+    // 3. Blueprints de validación estricta por entidad
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'nombre', 'nivel', 'activo', 'asignadoPorUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'nombre', 'nivel', 'activo', 'asignadoPorUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120 &&
+        data.nivel in ['super_admin', 'admin_general'] &&
+        data.activo is bool &&
+        isValidId(data.asignadoPorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsuarioPerfil(data) {
+      return data.keys().hasAll(['uid', 'nombre', 'email', 'rol', 'estadoAcceso', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'nombre', 'email', 'rol', 'estadoAcceso',
+          'departamento', 'seccional', 'circuitoId', 'invitacionId', 'aprobadoPorUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.rol in ['super_admin', 'admin_general', 'coord_departamento', 'referente', 'coordinador'] &&
+        data.estadoAcceso in ['aprobado', 'pendiente', 'revocado'] &&
+        (!('departamento' in data) || data.departamento == null || isValidDepartamento(data.departamento)) &&
+        (!('seccional' in data) || data.seccional == null || (data.seccional is string && data.seccional.size() <= 120)) &&
+        (!('circuitoId' in data) || data.circuitoId == null || isValidId(data.circuitoId)) &&
+        (!('invitacionId' in data) || data.invitacionId == null || isValidId(data.invitacionId)) &&
+        (!('aprobadoPorUid' in data) || data.aprobadoPorUid == null || isValidId(data.aprobadoPorUid)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvitacion(data) {
+      return data.keys().hasAll(['id', 'codigo', 'email', 'rol', 'departamento', 'estado', 'creadoPorUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'codigo', 'email', 'rol', 'departamento', 'seccional',
+          'circuitoId', 'nota', 'estado', 'creadoPorUid', 'usadoPorUid',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.codigo is string && data.codigo.size() >= 6 && data.codigo.size() <= 32 && data.codigo.matches('^[A-Z0-9\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.rol in ['coord_departamento', 'referente'] &&
+        isValidDepartamento(data.departamento) &&
+        (!('seccional' in data) || data.seccional == null || (data.seccional is string && data.seccional.size() <= 120)) &&
+        (!('circuitoId' in data) || data.circuitoId == null || isValidId(data.circuitoId)) &&
+        (!('nota' in data) || data.nota == null || (data.nota is string && data.nota.size() <= 200)) &&
+        data.estado in ['pendiente', 'usada', 'revocada'] &&
+        isValidId(data.creadoPorUid) &&
+        (!('usadoPorUid' in data) || data.usadoPorUid == null || isValidId(data.usadoPorUid)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvitationClaim(data) {
+      return data.estadoAcceso == 'aprobado' &&
+        data.rol in ['coord_departamento', 'referente'] &&
+        ('invitacionId' in data) && data.invitacionId != null && isValidId(data.invitacionId) &&
+        exists(/databases/$(database)/documents/invitaciones/$(data.invitacionId)) &&
+        get(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.estado == 'pendiente' &&
+        get(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.email.lower() == request.auth.token.email.lower() &&
+        getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.estado == 'usada' &&
+        getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.usadoPorUid == request.auth.uid &&
+        data.rol == getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.rol &&
+        ('departamento' in data) &&
+        data.departamento == getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.departamento &&
+        (
+          (!('circuitoId' in data) && !('circuitoId' in getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data)) ||
+          (('circuitoId' in data) && ('circuitoId' in getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data) && data.circuitoId == getAfter(/databases/$(database)/documents/invitaciones/$(data.invitacionId)).data.circuitoId)
+        );
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorEmail', 'actorRol', 'accion', 'entidad', 'entidadId', 'detalle', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'actorUid', 'actorEmail', 'actorRol', 'accion', 'entidad', 'entidadId', 'detalle', 'departamento', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.actorUid) &&
+        data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+        data.actorRol is string && data.actorRol.size() >= 2 && data.actorRol.size() <= 40 &&
+        data.accion is string && data.accion.size() >= 2 && data.accion.size() <= 80 &&
+        data.entidad is string && data.entidad.size() >= 2 && data.entidad.size() <= 60 &&
+        data.entidadId is string && data.entidadId.size() >= 1 && data.entidadId.size() <= 128 &&
+        data.detalle is string && data.detalle.size() >= 2 && data.detalle.size() <= 400 &&
+        (!('departamento' in data) || data.departamento == null || isValidDepartamento(data.departamento)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGeoJson(geo) {
+      return geo is map &&
+        geo.keys().hasAll(['type', 'puntos']) &&
+        geo.keys().hasOnly(['type', 'puntos']) &&
+        geo.type == 'Polygon' &&
+        geo.puntos is list &&
+        geo.puntos.size() >= 3 &&
+        geo.puntos.size() <= 100 &&
+        geo.puntos[0] is map &&
+        geo.puntos[0].lat is number &&
+        geo.puntos[0].lng is number;
+    }
+
+    function isValidCircuito(data) {
+      return data.keys().hasAll(['id', 'numero', 'nombre', 'departamento', 'localidad', 'seccion', 'geojson', 'coberturaObjetivo', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'numero', 'nombre', 'departamento', 'localidad', 'seccion', 'electoresEstimados', 'mesasEstimadas', 'geojson', 'referenteId', 'referenteUid', 'coberturaObjetivo', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.numero is number && data.numero >= 1 && data.numero <= 999 &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120 &&
+        isValidDepartamento(data.departamento) &&
+        data.localidad is string && data.localidad.size() >= 2 && data.localidad.size() <= 100 &&
+        data.seccion is string && data.seccion.size() >= 2 && data.seccion.size() <= 120 &&
+        (!('electoresEstimados' in data) || (data.electoresEstimados is number && data.electoresEstimados >= 0 && data.electoresEstimados <= 500000)) &&
+        (!('mesasEstimadas' in data) || (data.mesasEstimadas is number && data.mesasEstimadas >= 0 && data.mesasEstimadas <= 2000)) &&
+        isValidGeoJson(data.geojson) &&
+        (!('referenteId' in data) || data.referenteId == null || isValidId(data.referenteId)) &&
+        (!('referenteUid' in data) || data.referenteUid == null || isValidId(data.referenteUid)) &&
+        data.coberturaObjetivo is number && data.coberturaObjetivo >= 1 && data.coberturaObjetivo <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEscuela(data) {
+      return data.keys().hasAll([
+        'id', 'nombre', 'direccion', 'departamento', 'seccional',
+        'circuitoId', 'mesasDesde', 'mesasHasta', 'cantidadMesas',
+        'electores', 'lat', 'lng', 'estadoFiscales', 'fiscalesAsignados',
+        'creadoPorUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'nombre', 'direccion', 'departamento', 'seccional',
+        'circuitoId', 'mesasDesde', 'mesasHasta', 'cantidadMesas',
+        'electores', 'lat', 'lng', 'estadoFiscales', 'fiscalesAsignados',
+        'responsableNombre', 'creadoPorUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 160 &&
+      data.direccion is string && data.direccion.size() >= 2 && data.direccion.size() <= 160 &&
+      isValidDepartamento(data.departamento) &&
+      data.seccional is string && data.seccional.size() >= 2 && data.seccional.size() <= 120 &&
+      isValidId(data.circuitoId) &&
+      data.mesasDesde is number && data.mesasDesde >= 1 && data.mesasDesde <= 99999 &&
+      data.mesasHasta is number && data.mesasHasta >= data.mesasDesde && data.mesasHasta <= 99999 &&
+      data.cantidadMesas is number && data.cantidadMesas >= 1 && data.cantidadMesas <= 200 &&
+      data.electores is number && data.electores >= 1 && data.electores <= 100000 &&
+      data.lat is number && data.lat >= -26 && data.lat <= -21 &&
+      data.lng is number && data.lng >= -68 && data.lng <= -63 &&
+      data.estadoFiscales in ['Cubierta', 'Parcial', 'Sin fiscales'] &&
+      data.fiscalesAsignados is number && data.fiscalesAsignados >= 0 && data.fiscalesAsignados <= 500 &&
+      (!('responsableNombre' in data) || data.responsableNombre == null || (data.responsableNombre is string && data.responsableNombre.size() <= 120)) &&
+      isValidId(data.creadoPorUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReferente(data) {
+      return data.keys().hasAll(['id', 'nombre', 'telefono', 'departamento', 'circuitoId', 'rol', 'creadoPorUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nombre', 'telefono', 'email', 'departamento', 'circuitoId', 'rol', 'usuarioUid', 'creadoPorUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120 &&
+        data.telefono is string && data.telefono.size() >= 6 && data.telefono.size() <= 40 &&
+        (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200)) &&
+        isValidDepartamento(data.departamento) &&
+        isValidId(data.circuitoId) &&
+        data.rol in ['Referente de circuito', 'Coordinador de sección'] &&
+        (!('usuarioUid' in data) || data.usuarioUid == null || isValidId(data.usuarioUid)) &&
+        isValidId(data.creadoPorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoluntario(data) {
+      return data.keys().hasAll(['id', 'nombre', 'telefono', 'departamento', 'circuitoId', 'tarea', 'activo', 'creadoPorUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nombre', 'telefono', 'departamento', 'circuitoId', 'tarea', 'activo', 'referenteUid', 'creadoPorUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120 &&
+        data.telefono is string && data.telefono.size() >= 6 && data.telefono.size() <= 40 &&
+        isValidDepartamento(data.departamento) &&
+        isValidId(data.circuitoId) &&
+        data.tarea is string && data.tarea.size() >= 2 && data.tarea.size() <= 200 &&
+        data.activo is bool &&
+        (!('referenteUid' in data) || data.referenteUid == null || isValidId(data.referenteUid)) &&
+        isValidId(data.creadoPorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccion(data) {
+      return data.keys().hasAll(['id', 'departamento', 'circuitoId', 'tipo', 'fecha', 'descripcion', 'referenteId', 'creadoPorUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'departamento', 'circuitoId', 'tipo', 'fecha', 'descripcion', 'referenteId', 'referenteUid', 'creadoPorUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidDepartamento(data.departamento) &&
+        isValidId(data.circuitoId) &&
+        data.tipo in ['Recorrida', 'Reunión', 'Acto', 'Reparto de material'] &&
+        data.fecha is string && data.fecha.size() == 10 && data.fecha.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.descripcion is string && data.descripcion.size() >= 3 && data.descripcion.size() <= 500 &&
+        isValidId(data.referenteId) &&
+        (!('referenteUid' in data) || data.referenteUid == null || isValidId(data.referenteUid)) &&
+        isValidId(data.creadoPorUid) &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Reglas por colección
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (isAdminGeneral() || request.auth.uid == uid);
+      allow list: if isAdminGeneral();
+      allow create: if isSuperAdmin() && isValidId(uid) && isValidAdminUser(incoming()) &&
+        incoming().uid == uid &&
+        incoming().asignadoPorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(uid) && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'nivel', 'activo', 'asignadoPorUid', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(uid);
+    }
+
+    match /users/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (request.auth.uid == uid || isAdminGeneral());
+      allow list: if isAdminGeneral();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidUsuarioPerfil(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (isAdminGeneral() && incoming().rol in ['coord_departamento', 'referente']) ||
+          (
+            request.auth.uid == uid &&
+            incoming().rol == 'referente' &&
+            incoming().estadoAcceso == 'pendiente' &&
+            (!('departamento' in incoming()) || incoming().departamento == null) &&
+            (!('circuitoId' in incoming()) || incoming().circuitoId == null)
+          ) ||
+          (request.auth.uid == uid && isValidInvitationClaim(incoming()))
+        );
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidUsuarioPerfil(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nombre', 'rol', 'estadoAcceso', 'departamento', 'seccional', 'circuitoId', 'aprobadoPorUid', 'updatedAt'
+          ])) ||
+          (
+            isAdminGeneral() &&
+            (!('rol' in existing()) || existing().rol in ['coord_departamento', 'referente', 'coordinador']) &&
+            incoming().rol in ['coord_departamento', 'referente'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'rol', 'estadoAcceso', 'departamento', 'seccional', 'circuitoId', 'aprobadoPorUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.uid == uid &&
+            !('estadoAcceso' in existing()) &&
+            incoming().rol == 'referente' &&
+            incoming().estadoAcceso == 'pendiente' &&
+            (!('departamento' in incoming()) || incoming().departamento == null) &&
+            (!('circuitoId' in incoming()) || incoming().circuitoId == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rol', 'estadoAcceso', 'departamento', 'seccional', 'circuitoId', 'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.uid == uid &&
+            (!('estadoAcceso' in existing()) || existing().estadoAcceso == 'pendiente') &&
+            isValidInvitationClaim(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'rol', 'estadoAcceso', 'departamento', 'seccional', 'circuitoId', 'invitacionId', 'aprobadoPorUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.uid == uid &&
+            ('estadoAcceso' in existing()) &&
+            incoming().rol == existing().rol &&
+            incoming().estadoAcceso == existing().estadoAcceso &&
+            sameOptionalField('departamento') &&
+            sameOptionalField('seccional') &&
+            sameOptionalField('circuitoId') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(uid);
+    }
+
+    match /invitaciones/{invId} {
+      allow get: if isVerifiedUser() && isValidId(invId) &&
+        (isAdminGeneral() || existing().email.lower() == request.auth.token.email.lower());
+      allow list: if isVerifiedUser() &&
+        (
+          isAdminGeneral() ||
+          (resource.data.email == request.auth.token.email.lower() && resource.data.estado == 'pendiente')
+        );
+      allow create: if isAdminGeneral() && isValidId(invId) && isValidInvitacion(incoming()) &&
+        incoming().id == invId &&
+        incoming().estado == 'pendiente' &&
+        incoming().creadoPorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(invId) && isValidInvitacion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().creadoPorUid == existing().creadoPorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdminGeneral() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'nota', 'updatedAt'])
+          ) ||
+          (
+            existing().estado == 'pendiente' &&
+            incoming().estado == 'usada' &&
+            incoming().usadoPorUid == request.auth.uid &&
+            existing().email.lower() == request.auth.token.email.lower() &&
+            incoming().email == existing().email &&
+            incoming().rol == existing().rol &&
+            incoming().departamento == existing().departamento &&
+            sameOptionalField('seccional') &&
+            sameOptionalField('circuitoId') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'usadoPorUid', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(invId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAdminGeneral() && isValidId(logId);
+      allow list: if isAdminGeneral();
+      allow create: if isApprovedUser() && isValidId(logId) && isValidAuditLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /circuitos/{circuitoId} {
+      allow get: if isApprovedUser() && isValidId(circuitoId) && (
+        isAdminGeneral() ||
+        isCoordDepto(existing().departamento) ||
+        isReferenteOfCircuito(circuitoId)
+      );
+      allow list: if isApprovedUser() && (
+        (isAdminGeneral() && resource.data.numero >= 1) ||
+        (hasUserDoc() && userDocData().rol == 'coord_departamento' && resource.data.departamento == userDocData().departamento) ||
+        (hasUserDoc() && userDocData().rol == 'referente' && resource.data.id == userDocData().circuitoId)
+      );
+      allow create: if isAdminGeneral() && isValidId(circuitoId) && isValidCircuito(incoming()) &&
+        incoming().id == circuitoId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isApprovedUser() && isValidId(circuitoId) && isValidCircuito(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdminGeneral() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'numero', 'nombre', 'departamento', 'localidad', 'seccion', 'electoresEstimados', 'mesasEstimadas',
+            'geojson', 'referenteId', 'referenteUid', 'coberturaObjetivo', 'updatedAt'
+          ])) ||
+          (
+            isCoordDepto(existing().departamento) &&
+            incoming().departamento == existing().departamento &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['referenteId', 'referenteUid', 'updatedAt'])
+          ) ||
+          (
+            isReferenteOfCircuito(circuitoId) &&
+            incoming().departamento == existing().departamento &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['referenteId', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(circuitoId);
+    }
+
+    match /escuelas/{escuelaId} {
+      allow get: if isApprovedUser() && isValidId(escuelaId) && (
+        isAdminGeneral() ||
+        isCoordDepto(existing().departamento) ||
+        isReferenteOfCircuito(existing().circuitoId)
+      );
+      allow list: if isApprovedUser() && (
+        (isAdminGeneral() && resource.data.cantidadMesas >= 1) ||
+        (hasUserDoc() && userDocData().rol == 'coord_departamento' && resource.data.departamento == userDocData().departamento) ||
+        (hasUserDoc() && userDocData().rol == 'referente' && resource.data.circuitoId == userDocData().circuitoId)
+      );
+      allow create: if isApprovedUser() && isValidId(escuelaId) && isValidEscuela(incoming()) &&
+        incoming().id == escuelaId &&
+        incoming().creadoPorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          isAdminGeneral() ||
+          isCoordDepto(incoming().departamento) ||
+          isReferenteOfCircuito(incoming().circuitoId)
+        );
+      allow update: if isApprovedUser() && isValidId(escuelaId) && isValidEscuela(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().creadoPorUid == existing().creadoPorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          (isAdminGeneral() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nombre', 'direccion', 'departamento', 'seccional', 'circuitoId',
+            'mesasDesde', 'mesasHasta', 'cantidadMesas', 'electores',
+            'lat', 'lng', 'estadoFiscales', 'fiscalesAsignados',
+            'responsableNombre', 'updatedAt'
+          ])) ||
+          (
+            isCoordDepto(existing().departamento) &&
+            incoming().departamento == existing().departamento &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'estadoFiscales', 'fiscalesAsignados', 'responsableNombre', 'updatedAt'
+            ])
+          ) ||
+          (
+            isReferenteOfCircuito(existing().circuitoId) &&
+            incoming().circuitoId == existing().circuitoId &&
+            incoming().departamento == existing().departamento &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'estadoFiscales', 'fiscalesAsignados', 'responsableNombre', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(escuelaId);
+    }
+
+    match /referentes/{referenteId} {
+      allow get: if isApprovedUser() && isValidId(referenteId) && (
+        isAdminGeneral() ||
+        isCoordDepto(existing().departamento) ||
+        isReferenteOfCircuito(existing().circuitoId) ||
+        existing().usuarioUid == request.auth.uid
+      );
+      allow list: if isApprovedUser() && (
+        isAdminGeneral() ||
+        (hasUserDoc() && userDocData().rol == 'coord_departamento' && resource.data.departamento == userDocData().departamento) ||
+        (hasUserDoc() && userDocData().rol == 'referente' && resource.data.circuitoId == userDocData().circuitoId)
+      );
+      allow create: if isApprovedUser() && isValidId(referenteId) && isValidReferente(incoming()) &&
+        incoming().id == referenteId &&
+        incoming().creadoPorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (isAdminGeneral() || isCoordDepto(incoming().departamento));
+      allow update: if isApprovedUser() && isValidId(referenteId) && isValidReferente(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().creadoPorUid == existing().creadoPorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          (isAdminGeneral() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nombre', 'telefono', 'email', 'departamento', 'circuitoId', 'rol', 'usuarioUid', 'updatedAt'
+          ])) ||
+          (
+            isCoordDepto(existing().departamento) &&
+            incoming().departamento == existing().departamento &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'telefono', 'email', 'circuitoId', 'rol', 'usuarioUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isApprovedUser() && isValidId(referenteId) &&
+        (isAdminGeneral() || isCoordDepto(existing().departamento));
+    }
+
+    match /voluntarios/{voluntarioId} {
+      allow get: if isApprovedUser() && isValidId(voluntarioId) && (
+        isAdminGeneral() ||
+        isCoordDepto(existing().departamento) ||
+        isReferenteOfCircuito(existing().circuitoId)
+      );
+      allow list: if isApprovedUser() && (
+        isAdminGeneral() ||
+        (hasUserDoc() && userDocData().rol == 'coord_departamento' && resource.data.departamento == userDocData().departamento) ||
+        (hasUserDoc() && userDocData().rol == 'referente' && resource.data.circuitoId == userDocData().circuitoId)
+      );
+      allow create: if isApprovedUser() && isValidId(voluntarioId) && isValidVoluntario(incoming()) &&
+        incoming().id == voluntarioId &&
+        incoming().creadoPorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          isAdminGeneral() ||
+          isCoordDepto(incoming().departamento) ||
+          isReferenteOfCircuito(incoming().circuitoId)
+        );
+      allow update: if isApprovedUser() && isValidId(voluntarioId) && isValidVoluntario(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().creadoPorUid == existing().creadoPorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          (isAdminGeneral() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nombre', 'telefono', 'departamento', 'circuitoId', 'tarea', 'activo', 'referenteUid', 'updatedAt'
+          ])) ||
+          (
+            isCoordDepto(existing().departamento) &&
+            incoming().departamento == existing().departamento &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'telefono', 'circuitoId', 'tarea', 'activo', 'referenteUid', 'updatedAt'
+            ])
+          ) ||
+          (
+            isReferenteOfCircuito(existing().circuitoId) &&
+            incoming().departamento == existing().departamento &&
+            incoming().circuitoId == existing().circuitoId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nombre', 'telefono', 'tarea', 'activo', 'updatedAt'])
+          )
+        );
+      allow delete: if isApprovedUser() && isValidId(voluntarioId) && (
+        isAdminGeneral() ||
+        isCoordDepto(existing().departamento) ||
+        isReferenteOfCircuito(existing().circuitoId)
+      );
+    }
+
+    match /acciones/{accionId} {
+      allow get: if isApprovedUser() && isValidId(accionId) && (
+        isAdminGeneral() ||
+        isCoordDepto(existing().departamento) ||
+        isReferenteOfCircuito(existing().circuitoId)
+      );
+      allow list: if isApprovedUser() && (
+        isAdminGeneral() ||
+        (hasUserDoc() && userDocData().rol == 'coord_departamento' && resource.data.departamento == userDocData().departamento) ||
+        (hasUserDoc() && userDocData().rol == 'referente' && resource.data.circuitoId == userDocData().circuitoId)
+      );
+      allow create: if isApprovedUser() && isValidId(accionId) && isValidAccion(incoming()) &&
+        incoming().id == accionId &&
+        incoming().creadoPorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          isAdminGeneral() ||
+          isCoordDepto(incoming().departamento) ||
+          isReferenteOfCircuito(incoming().circuitoId)
+        );
+      allow update: if isApprovedUser() && isValidId(accionId) && isValidAccion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().creadoPorUid == existing().creadoPorUid &&
+        incoming().createdAt == existing().createdAt &&
+        circuitoMatchesDepartamento(incoming().circuitoId, incoming().departamento) &&
+        (
+          (isAdminGeneral() && incoming().diff(existing()).affectedKeys().hasOnly(['departamento', 'tipo', 'fecha', 'descripcion', 'referenteId'])) ||
+          (isCoordDepto(existing().departamento) && incoming().departamento == existing().departamento && incoming().diff(existing()).affectedKeys().hasOnly(['tipo', 'fecha', 'descripcion', 'referenteId']))
+        );
+      allow delete: if isAdminGeneral() && isValidId(accionId);
+    }
+  }
+}

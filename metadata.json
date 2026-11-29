@@ -1,0 +1,8 @@
+{
+  "name": "Territorio 360",
+  "description": "Plataforma de gestión territorial electoral y coordinación de campaña para la provincia de Jujuy, Argentina.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

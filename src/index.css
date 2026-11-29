@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Montserrat", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "Inter", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #f4f7fa;
+    color: #0c2340;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Leaflet map container & Tailwind v4 Preflight compatibility */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background-color: #e6eef5;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.leaflet-container img,
+.leaflet-tile,
+.leaflet-pane img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.leaflet-tooltip.civix-map-tooltip {
+  background-color: #0c2340;
+  color: #ffffff;
+  border: 2px solid #00aeef;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  box-shadow: none;
+}
+
+.leaflet-tooltip.civix-map-tooltip::before {
+  border-top-color: #0c2340;
+}
+
+/* Píldoras de circuitos en #0C2340 con texto blanco en Inter SemiBold */
+.civix-circuit-label {
+  background-color: #0c2340;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.civix-circuit-label--muted {
+  background-color: #0c2340;
+  color: #ffffff;
+  opacity: 0.88;
+}
+
+.civix-school-pin {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background-color: #00aeef;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease;
+  cursor: pointer;
+}
+
+.civix-school-pin:hover {
+  transform: scale(1.12);
+}
+
+.civix-school-status-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+}

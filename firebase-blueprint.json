@@ -1,0 +1,671 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registro de Super Administradores y Administradores Generales autorizados (máximo 10 operativos).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "nivel": {
+          "type": "string",
+          "enum": ["super_admin", "admin_general"]
+        },
+        "activo": {
+          "type": "boolean"
+        },
+        "asignadoPorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "nombre", "nivel", "activo", "asignadoPorUid", "createdAt", "updatedAt"]
+    },
+    "UsuarioPerfil": {
+      "title": "UsuarioPerfil",
+      "description": "Perfil de usuario autenticado con rol jerárquico, estado de aprobación y jurisdicción asignada.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["super_admin", "admin_general", "coord_departamento", "referente", "coordinador"]
+        },
+        "estadoAcceso": {
+          "type": "string",
+          "enum": ["aprobado", "pendiente", "revocado"]
+        },
+        "departamento": {
+          "type": "string",
+          "enum": [
+            "Dr. Manuel Belgrano",
+            "Palpalá",
+            "El Carmen",
+            "San Antonio",
+            "San Pedro",
+            "Santa Bárbara",
+            "Ledesma",
+            "Valle Grande",
+            "Tumbaya",
+            "Tilcara",
+            "Humahuaca",
+            "Cochinoca",
+            "Yavi",
+            "Rinconada",
+            "Santa Catalina",
+            "Susques"
+          ]
+        },
+        "seccional": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "circuitoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "invitacionId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "aprobadoPorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "nombre", "email", "rol", "estadoAcceso", "createdAt", "updatedAt"]
+    },
+    "InvitacionAcceso": {
+      "title": "InvitacionAcceso",
+      "description": "Invitación pre-autorizada por email y código único para incorporar coordinadores departamentales o referentes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "codigo": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["coord_departamento", "referente"]
+        },
+        "departamento": {
+          "type": "string",
+          "enum": [
+            "Dr. Manuel Belgrano",
+            "Palpalá",
+            "El Carmen",
+            "San Antonio",
+            "San Pedro",
+            "Santa Bárbara",
+            "Ledesma",
+            "Valle Grande",
+            "Tumbaya",
+            "Tilcara",
+            "Humahuaca",
+            "Cochinoca",
+            "Yavi",
+            "Rinconada",
+            "Santa Catalina",
+            "Susques"
+          ]
+        },
+        "seccional": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "circuitoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "nota": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["pendiente", "usada", "revocada"]
+        },
+        "creadoPorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "usadoPorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "codigo", "email", "rol", "departamento", "estado", "creadoPorUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro inmutable de auditoría para aprobaciones, revocaciones, cambios de rol y acciones críticas.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "actorRol": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "accion": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "entidad": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "entidadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "detalle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "departamento": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "actorUid", "actorEmail", "actorRol", "accion", "entidad", "entidadId", "detalle", "createdAt"]
+    },
+    "Circuito": {
+      "title": "Circuito",
+      "description": "Circuito electoral de la provincia de Jujuy con departamento, seccional, padrón estimado y polígono geográfico.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numero": {
+          "type": "number"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "departamento": {
+          "type": "string",
+          "enum": [
+            "Dr. Manuel Belgrano",
+            "Palpalá",
+            "El Carmen",
+            "San Antonio",
+            "San Pedro",
+            "Santa Bárbara",
+            "Ledesma",
+            "Valle Grande",
+            "Tumbaya",
+            "Tilcara",
+            "Humahuaca",
+            "Cochinoca",
+            "Yavi",
+            "Rinconada",
+            "Santa Catalina",
+            "Susques"
+          ]
+        },
+        "localidad": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "seccion": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "electoresEstimados": {
+          "type": "number"
+        },
+        "mesasEstimadas": {
+          "type": "number"
+        },
+        "geojson": {
+          "type": "object",
+          "description": "Objeto con tipo Polygon y array de puntos {lat, lng}."
+        },
+        "referenteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "referenteUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "coberturaObjetivo": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "numero", "nombre", "departamento", "localidad", "seccion", "geojson", "coberturaObjetivo", "createdAt", "updatedAt"]
+    },
+    "EscuelaVotacion": {
+      "title": "EscuelaVotacion",
+      "description": "Establecimiento escolar habilitado como centro de votación electoral en Jujuy.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "direccion": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "departamento": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "seccional": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "circuitoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mesasDesde": {
+          "type": "number"
+        },
+        "mesasHasta": {
+          "type": "number"
+        },
+        "cantidadMesas": {
+          "type": "number"
+        },
+        "electores": {
+          "type": "number"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "estadoFiscales": {
+          "type": "string",
+          "enum": ["Cubierta", "Parcial", "Sin fiscales"]
+        },
+        "fiscalesAsignados": {
+          "type": "number"
+        },
+        "responsableNombre": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "creadoPorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "direccion",
+        "departamento",
+        "seccional",
+        "circuitoId",
+        "mesasDesde",
+        "mesasHasta",
+        "cantidadMesas",
+        "electores",
+        "lat",
+        "lng",
+        "estadoFiscales",
+        "fiscalesAsignados",
+        "creadoPorUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Referente": {
+      "title": "Referente",
+      "description": "Referente de circuito o coordinador de sección territorial.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "telefono": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "departamento": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "circuitoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["Referente de circuito", "Coordinador de sección"]
+        },
+        "usuarioUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "creadoPorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nombre", "telefono", "departamento", "circuitoId", "rol", "creadoPorUid", "createdAt", "updatedAt"]
+    },
+    "Voluntario": {
+      "title": "Voluntario",
+      "description": "Voluntario territorial asignado a un circuito electoral.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "telefono": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40
+        },
+        "departamento": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "circuitoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tarea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "activo": {
+          "type": "boolean"
+        },
+        "referenteUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "creadoPorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nombre", "telefono", "departamento", "circuitoId", "tarea", "activo", "creadoPorUid", "createdAt", "updatedAt"]
+    },
+    "AccionTerritorial": {
+      "title": "AccionTerritorial",
+      "description": "Registro de actividad de campaña en un circuito electoral.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "departamento": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "circuitoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tipo": {
+          "type": "string",
+          "enum": ["Recorrida", "Reunión", "Acto", "Reparto de material"]
+        },
+        "fecha": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "descripcion": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
+        },
+        "referenteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenteUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "creadoPorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "departamento", "circuitoId", "tipo", "fecha", "descripcion", "referenteId", "creadoPorUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Registro jerárquico de Super Administradores y Administradores Generales."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UsuarioPerfil" },
+      "description": "Perfiles de usuarios con rol, estado de aprobación y jurisdicción."
+    },
+    "/invitaciones/{invitacionId}": {
+      "schema": { "$ref": "#/entities/InvitacionAcceso" },
+      "description": "Invitaciones por email y código para habilitar acceso territorial."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Bitácora inmutable de auditoría de seguridad y cambios críticos."
+    },
+    "/circuitos/{circuitoId}": {
+      "schema": { "$ref": "#/entities/Circuito" },
+      "description": "Circuitos electorales por departamento y seccional de toda la provincia de Jujuy."
+    },
+    "/escuelas/{escuelaId}": {
+      "schema": { "$ref": "#/entities/EscuelaVotacion" },
+      "description": "Escuelas habilitadas para votación y control de mesas y fiscales."
+    },
+    "/referentes/{referenteId}": {
+      "schema": { "$ref": "#/entities/Referente" },
+      "description": "Referentes territoriales asignados por departamento y circuito."
+    },
+    "/voluntarios/{voluntarioId}": {
+      "schema": { "$ref": "#/entities/Voluntario" },
+      "description": "Voluntarios activos e inactivos por departamento y circuito."
+    },
+    "/acciones/{accionId}": {
+      "schema": { "$ref": "#/entities/AccionTerritorial" },
+      "description": "Historial de acciones territoriales registradas."
+    }
+  }
+}
